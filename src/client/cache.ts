@@ -26,6 +26,7 @@ export const queryKeys = {
   clientWallet: (clientId: string) => ['clients', clientId, 'wallet'] as const,
   recharges: ['recharges'] as const,
   kpi: ['kpi'] as const,
+  finance: ['finance'] as const,
 };
 
 export type QueryKey = readonly unknown[];
@@ -43,7 +44,7 @@ export function invalidationsFor<E extends RealtimeEvent>(event: E, payload: Rea
     case 'wallet.updated': return [queryKeys.myWallet, queryKeys.myLedger];
     case 'notification.created': return [queryKeys.notifications];
     case 'promo.changed': return [queryKeys.promotions];
-    case 'kpi.changed': return [queryKeys.kpi, queryKeys.recharges];
+    case 'kpi.changed': return [queryKeys.kpi, queryKeys.recharges, queryKeys.finance];
     default: return [];
   }
 }

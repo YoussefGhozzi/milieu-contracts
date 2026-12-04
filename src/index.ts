@@ -4,4 +4,5 @@ export { studio, buildSchedule, buildDemoState, type DemoState } from './mocks/m
 export * from './domain';
 export * from './realtime';
 export * from './reports';
+export * from './finance';
 export * from './client';
