@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { KpiReportSchema, type KpiQuery, type ReportExportKind } from '../reports';
+import {
+  CompanySchema, DocumentListSchema, ExpenseListSchema, ExpenseSchema, FinanceDocumentSchema, FinanceSummarySchema, GymRentSchema, SalarySchema,
+  type Company, type DocumentInput, type DocumentKind, type DocumentPaymentMethod, type DocumentStatus, type ExpenseInput, type ExpenseSource, type Month,
+} from '../finance';
 import type { ApiClient } from './http';
 import {
   ApiAccountSchema, ApiCheckInSchema, ApiCoachProfileSchema, ApiCoachSchema, ApiCourseSchema, ApiGymSchema, ApiLedgerPageSchema, ApiMeSchema,
@@ -129,6 +133,39 @@ export function createMilieuApi(http: ApiClient) {
        * le remettre (`'﻿' + csv`) en enregistrant le fichier, pour qu'Excel lise bien les accents.
        */
       exportCsv: (q: KpiQuery & { kind: ReportExportKind }) => http.get<string>('/reports/export.csv', { query: { ...q }, responseType: 'text' }),
+    },
+    /**
+     * Finances : dépenses (accueil : sa salle, charges variables ; admin : tout), salaires et loyers (admin),
+     * factures et devis (admin), résultat mensuel (admin).
+     */
+    finance: {
+      summary: (q: { year?: number; month?: Month; gymId?: string } = {}) => http.get('/finance/summary', { query: q, schema: FinanceSummarySchema }),
+      expenses: (q: { month?: Month; gymId?: string; source?: ExpenseSource } = {}) => http.get('/finance/expenses', { query: q, schema: ExpenseListSchema }),
+      addExpense: (input: ExpenseInput, key?: string) => http.post('/finance/expenses', input, { idempotent: key ?? true, schema: ExpenseSchema }),
+      updateExpense: (id: string, patch: Partial<ExpenseInput> & { amountMillimes?: number }) => http.patch(`/finance/expenses/${enc(id)}`, patch, { schema: ExpenseSchema }),
+      removeExpense: (id: string) => http.delete<void>(`/finance/expenses/${enc(id)}`),
+      salaries: (q: { gymId?: string } = {}) => http.get('/finance/salaries', { query: q, schema: items(SalarySchema) }),
+      setSalary: (accountId: string, monthlySalaryMillimes: number | null) => http.put(`/finance/salaries/${enc(accountId)}`, { monthlySalaryMillimes }, { schema: SalarySchema }),
+      rents: () => http.get('/finance/rents', { schema: items(GymRentSchema) }),
+      setRent: (gymId: string, input: { rented: boolean; monthlyRentMillimes?: number | null }) => http.put(`/finance/rents/${enc(gymId)}`, input, { schema: GymRentSchema }),
+      company: () => http.get('/finance/company', { schema: CompanySchema }),
+      updateCompany: (patch: Partial<Omit<Company, 'updatedAt'>>) => http.put('/finance/company', patch, { schema: CompanySchema }),
+      documents: (q: { kind?: DocumentKind; status?: DocumentStatus; gymId?: string; q?: string; from?: string; to?: string; page?: number; limit?: number } = {}) =>
+        http.get('/finance/documents', { query: q, schema: DocumentListSchema }),
+      document: (id: string) => http.get(`/finance/documents/${enc(id)}`, { schema: FinanceDocumentSchema }),
+      createDocument: (input: DocumentInput, key?: string) => http.post('/finance/documents', input, { idempotent: key ?? true, schema: FinanceDocumentSchema }),
+      updateDocument: (id: string, patch: Partial<Omit<DocumentInput, 'kind'>>) => http.patch(`/finance/documents/${enc(id)}`, patch, { schema: FinanceDocumentSchema }),
+      removeDocument: (id: string) => http.delete<void>(`/finance/documents/${enc(id)}`),
+      /** Brouillon → facture émise ou devis envoyé : le numéro définitif est attribué. */
+      finalizeDocument: (id: string) => http.post(`/finance/documents/${enc(id)}/finalize`, {}, { schema: FinanceDocumentSchema }),
+      markPaid: (id: string, input: { method: DocumentPaymentMethod; paidOn?: string }) => http.post(`/finance/documents/${enc(id)}/pay`, input, { schema: FinanceDocumentSchema }),
+      cancelDocument: (id: string, reason: string) => http.post(`/finance/documents/${enc(id)}/cancel`, { reason }, { schema: FinanceDocumentSchema }),
+      /** Devis : accepté ou refusé par le client. */
+      answerQuote: (id: string, accepted: boolean) => http.post(`/finance/documents/${enc(id)}/answer`, { accepted }, { schema: FinanceDocumentSchema }),
+      /** Devis → nouvelle facture (brouillon) avec les mêmes lignes. */
+      convertQuote: (id: string) => http.post(`/finance/documents/${enc(id)}/convert`, {}, { schema: FinanceDocumentSchema }),
+      /** PDF de la facture ou du devis (Blob). */
+      pdf: (id: string) => http.get<Blob>(`/finance/documents/${enc(id)}/pdf`, { responseType: 'blob' }),
     },
   };
 }
